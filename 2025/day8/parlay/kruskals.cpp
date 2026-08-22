@@ -1,4 +1,5 @@
 #include "kruskals.hpp"
+#include "uf.hpp"
 
 #include <parlay/parallel.h>
 #include <parlay/primitives.h>
@@ -11,8 +12,6 @@
 #include <algorithm>
 #include <random>
 #include <ranges>
-
-#include "uf.hpp"
 
 namespace {
 

@@ -4,6 +4,7 @@
 #include <string_view>
 #include <vector>
 
+#include "boruvkas.hpp"
 #include "common.hpp"
 #include "kruskals.hpp"
 
@@ -18,6 +19,7 @@ constexpr Entry kSolvers[] = {
     {"kruskal_seq", solve_kruskal_seq},
     {"kruskal_seq_parlay", solve_kruskal_seq_parlay},
     {"kruskal_par", solve_kruskal_par},
+    {"boruvka_implicit", solve_boruvka_implicit},
 };
 
 SOLVER find_solver(std::string_view name) {

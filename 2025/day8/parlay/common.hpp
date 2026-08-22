@@ -34,7 +34,14 @@ struct Distance {
   uint64_t dist : 44;
 
   Distance(size_t i, size_t j, uint64_t dist) : dist(dist), i(i), j(j) {}
-  auto operator<=>(const Distance& other) const { return dist <=> other.dist; };
+  Distance() = default;
+
+  uint64_t raw() const { return i + (j << 10) + (dist << 20); };
+  auto operator<=>(const Distance& other) const { return raw() <=> other.raw(); };
+  bool operator==(const Distance& other) const = default;
+  bool operator!=(const Distance& other) const = default;
+
+  static inline Distance Infty() { return Distance(0, 0, 1ULL << 43); }
 };
 
 using SOLVER = uint64_t (*)(const std::vector<Point3D>&);

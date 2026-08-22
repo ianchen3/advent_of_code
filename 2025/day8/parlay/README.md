@@ -97,7 +97,42 @@ This is a bit faster.
 
 TODO
 
----
+# Notes
+
+## Bit Packing
+
+Clang can help us output the struct layout of distance.
+
+```cpp
+#include <cstdint>
+#include <cstddef>
+#include <utility>
+
+struct Distance {
+  uint64_t i : 10;  // n=1000
+  uint64_t j : 10;  // n=1000
+  uint64_t dist : 44;
+
+  Distance(size_t i, size_t j, uint64_t dist) : dist(dist), i(i), j(j) {}
+  auto operator<=>(const Distance& other) const { return dist <=> other.dist; };
+};
+
+int main() { Distance d(1, 2, 3); }
+```
+
+so that with the `-fdump-record-layouts` flag, we see
+
+```console
+*** Dumping AST Record Layout
+         0 | struct Distance
+     0:0-9 |   uint64_t i
+    1:2-11 |   uint64_t j
+    2:4-47 |   uint64_t dist
+           | [sizeof=8, dsize=8, align=8,
+           |  nvsize=8, nvalign=8]
+```
+
+That is, the least significant 10 bits are for `i`, the next 10 least significant are `j`, and then we have 44 more bits for `dist`.
 
 # Resources
 
