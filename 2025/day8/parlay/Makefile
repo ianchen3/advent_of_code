@@ -1,6 +1,6 @@
 REPS ?= 20
 SOLVER ?= kruskal_seq
-SOLVERS := kruskal_seq kruskal_seq_parlay kruskal_par boruvka_implicit
+SOLVERS := kruskal_seq kruskal_seq_parlay kruskal_par boruvka_implicit boruvka_explicit
 
 BUILD_DIR := build
 DEBUG_DIR := build-debug

@@ -40,26 +40,36 @@ See resources.
 
 ## Results
 
-Intel(R) Core(TM) Ultra 7 155H.
-Using gcc 15.2.1 with C++23.
+Intel(R) Core(TM) Ultra 7 155H (22 threads).
+Compiled with gcc 15.2.1 on C++23.
 
 ```console
 Benchmark 1: ./build/main kruskal_seq < data.in
-  Time (mean ± σ):      65.6 ms ±   2.8 ms    [User: 60.1 ms, System: 5.1 ms]
-  Range (min … max):    59.0 ms …  73.6 ms    49 runs
+  Time (mean ± σ):      75.5 ms ±   3.3 ms    [User: 68.9 ms, System: 6.1 ms]
+  Range (min … max):    70.1 ms …  85.7 ms    39 runs
 
 Benchmark 2: ./build/main kruskal_seq_parlay < data.in
-  Time (mean ± σ):      26.1 ms ±   2.3 ms    [User: 17.4 ms, System: 9.9 ms]
-  Range (min … max):    20.0 ms …  31.6 ms    103 runs
+  Time (mean ± σ):      25.9 ms ±   2.2 ms    [User: 16.9 ms, System: 10.3 ms]
+  Range (min … max):    20.2 ms …  31.0 ms    98 runs
 
 Benchmark 3: ./build/main kruskal_par < data.in
-  Time (mean ± σ):      18.5 ms ±   1.6 ms    [User: 53.9 ms, System: 58.8 ms]
-  Range (min … max):    15.2 ms …  24.3 ms    134 runs
+  Time (mean ± σ):      18.8 ms ±   1.6 ms    [User: 52.4 ms, System: 57.7 ms]
+  Range (min … max):    15.5 ms …  24.7 ms    132 runs
+
+Benchmark 4: ./build/main boruvka_implicit < data.in
+  Time (mean ± σ):       5.4 ms ±   0.5 ms    [User: 20.9 ms, System: 4.8 ms]
+  Range (min … max):     4.5 ms …   7.9 ms    374 runs
+
+Benchmark 5: ./build/main boruvka_explicit < data.in
+  Time (mean ± σ):      26.3 ms ±   1.8 ms    [User: 105.6 ms, System: 92.7 ms]
+  Range (min … max):    22.5 ms …  30.6 ms    107 runs
 
 Summary
-  ./build/main kruskal_par < data.in ran
-    1.42 ± 0.18 times faster than ./build/main kruskal_seq_parlay < data.in
-    3.55 ± 0.34 times faster than ./build/main kruskal_seq < data.in
+  ./build/main boruvka_implicit < data.in ran
+    3.51 ± 0.43 times faster than ./build/main kruskal_par < data.in
+    4.83 ± 0.59 times faster than ./build/main kruskal_seq_parlay < data.in
+    4.89 ± 0.54 times faster than ./build/main boruvka_explicit < data.in
+   14.05 ± 1.37 times faster than ./build/main kruskal_seq < data.in
 ```
 
 ### Sequential Kruskals
@@ -95,7 +105,12 @@ This is a bit faster.
 
 ### Boruvkas
 
-TODO
+The explicit form of Boruvkas is the standard form of Boruvkas.
+Each round, we contract at least n/2 edges, rebuild the edgelist, and recurse.
+
+We can do a quite a bit better here, by only computing the edges implicitly.
+Namely, we find the nearest neighbor by a scan over all n-1 other nodes.
+This is no longer work efficient, as it costs $ O(n^2 \log n) $ work, rather than $ O(n^2) $ from the traditional Boruvkas, but is much faster.
 
 # Notes
 

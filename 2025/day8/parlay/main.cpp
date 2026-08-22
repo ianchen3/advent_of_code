@@ -16,10 +16,9 @@ struct Entry {
 };
 
 constexpr Entry kSolvers[] = {
-    {"kruskal_seq", solve_kruskal_seq},
-    {"kruskal_seq_parlay", solve_kruskal_seq_parlay},
-    {"kruskal_par", solve_kruskal_par},
-    {"boruvka_implicit", solve_boruvka_implicit},
+    {"kruskal_seq", solve_kruskal_seq},           {"kruskal_seq_parlay", solve_kruskal_seq_parlay},
+    {"kruskal_par", solve_kruskal_par},           {"boruvka_implicit", solve_boruvka_implicit},
+    {"boruvka_explicit", solve_boruvka_explicit},
 };
 
 SOLVER find_solver(std::string_view name) {
