@@ -3,17 +3,15 @@
 #include "uf.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <utility>
 
 #include <parlay/parallel.h>
 #include <parlay/primitives.h>
 #include <parlay/sequence.h>
 #include <parlay/utilities.h>
-#include <parlay/internal/group_by.h>
 
 namespace {
-const auto MIN_DIST = parlay::monoid([](auto d1, auto d2) { return std::min(d1, d2); }, Distance::Infty());
-
 template<typename Range>
 auto find_component_neighbors_implicit(const std::vector<Point3D>& points, Range&& labels) {
   auto best = parlay::tabulate(points.size(), [&](size_t u) {
@@ -27,18 +25,22 @@ auto find_component_neighbors_implicit(const std::vector<Point3D>& points, Range
     return dist;
   });
 
-  auto edges = parlay::delayed_tabulate(points.size(), [&](size_t i) { return std::make_pair(labels[i], best[i]); });
-  return parlay::reduce_by_index(edges, points.size(), MIN_DIST);
+  auto out = parlay::tabulate<std::atomic<uint64_t>>(points.size(), [](size_t) { return Distance::Infty().raw(); });
+  parlay::parallel_for(0, points.size(),
+                       [&](size_t i) { parlay::write_min(&out[labels[i]], best[i].raw(), std::less<uint64_t>()); });
+  return parlay::tabulate(points.size(),
+                          [&out](size_t i) { return Distance::from_raw(out[i].load(std::memory_order_relaxed)); });
 }
 
 template<typename Range>
 auto find_component_neighbors_explicit(const parlay::sequence<Distance>& edges, Range&& labels, size_t ncomps) {
-  auto dup = parlay::delayed_tabulate(2 * edges.size(), [&](size_t i) {
+  auto best = parlay::tabulate<std::atomic<uint64_t>>(ncomps, [](size_t) { return Distance::Infty().raw(); });
+  parlay::parallel_for(0, 2 * edges.size(), [&](size_t i) {
     auto& e = edges[i / 2];
-    size_t u = (i & 1) ? e.j : e.i;
-    return std::make_pair(labels[u], e);
+    parlay::write_min(&best[labels[(i & 1) ? e.j : e.i]], e.raw(), std::less<uint64_t>());
   });
-  return parlay::reduce_by_index(dup, ncomps, MIN_DIST);
+  return parlay::tabulate(
+      ncomps, [&best](size_t idx) { return Distance::from_raw(best[idx].load(std::memory_order_relaxed)); });
 }
 }  // namespace
 
@@ -87,13 +89,15 @@ uint64_t solve_boruvka_explicit(const std::vector<Point3D>& points) {
 
     if ((ncomps = new_ncomps) == 1) break;
 
-    auto seq = parlay::delayed_tabulate(edges.size(), [&](size_t idx) {
+    size_t nkeys = ncomps * (ncomps - 1) / 2;
+    auto dense = parlay::tabulate<std::atomic<uint64_t>>(nkeys, [](size_t) { return Distance::Infty().raw(); });
+    parlay::parallel_for(0, edges.size(), [&](size_t idx) {
       auto edge = edges[idx];
       auto [i, j] = std::minmax(labels[edge.i], labels[edge.j]);
-      return (i == j) ? std::make_pair(size_t{0}, Distance::Infty())  // infty never chosen as min
-                      : std::make_pair(j * (j - 1) / 2 + i, edge);
+      if (i != j) parlay::write_min(&dense[j * (j - 1) / 2 + i], edge.raw(), std::less<uint64_t>());
     });
-    edges = parlay::reduce_by_index(seq, ncomps * (ncomps - 1) / 2, MIN_DIST);
+    edges = parlay::tabulate(
+        nkeys, [&dense](size_t idx) { return Distance::from_raw(dense[idx].load(std::memory_order_relaxed)); });
   }
 
   return static_cast<uint64_t>(points[ans.i].x) * static_cast<uint64_t>(points[ans.j].x);

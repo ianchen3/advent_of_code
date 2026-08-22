@@ -37,6 +37,8 @@ struct Distance {
   Distance() = default;
 
   uint64_t raw() const { return i + (j << 10) + (dist << 20); };
+  static Distance from_raw(uint64_t raw) { return Distance(raw & 0x3FF, (raw >> 10) & 0x3FF, raw >> 20); }
+
   auto operator<=>(const Distance& other) const { return raw() <=> other.raw(); };
   bool operator==(const Distance& other) const = default;
   bool operator!=(const Distance& other) const = default;
