@@ -1,8 +1,10 @@
 #ifndef COMMON_HPP
 #define COMMON_HPP
 
+#include <atomic>
 #include <cstdint>
 #include <istream>
+#include <type_traits>
 #include <vector>
 
 struct Point3D {
@@ -29,22 +31,25 @@ struct std::formatter<Point3D> : std::formatter<std::string> {
 };
 
 struct Distance {
-  uint64_t i : 10;  // n=1000
-  uint64_t j : 10;  // n=1000
-  uint64_t dist : 44;
+  uint64_t w;
 
-  Distance(size_t i, size_t j, uint64_t dist) : dist(dist), i(i), j(j) {}
   Distance() = default;
+  constexpr Distance(uint64_t i, uint64_t j, uint64_t dist)
+      : w((i & 0x3FF) | ((j & 0x3FF) << 10) | (dist << 20)) {}
 
-  uint64_t raw() const { return i + (j << 10) + (dist << 20); };
-  static Distance from_raw(uint64_t raw) { return Distance(raw & 0x3FF, (raw >> 10) & 0x3FF, raw >> 20); }
+  constexpr uint64_t i() const { return w & 0x3FF; }
+  constexpr uint64_t j() const { return (w >> 10) & 0x3FF; }
+  constexpr uint64_t dist() const { return w >> 20; }
 
-  auto operator<=>(const Distance& other) const { return raw() <=> other.raw(); };
+  auto operator<=>(const Distance& other) const = default;
   bool operator==(const Distance& other) const = default;
-  bool operator!=(const Distance& other) const = default;
 
-  static inline Distance Infty() { return Distance(0, 0, 1ULL << 43); }
+  static constexpr Distance Infty() { return {0, 0, 1ULL << 43}; }
 };
+
+static_assert(sizeof(Distance) == 8);
+static_assert(std::is_trivially_copyable_v<Distance>);
+static_assert(std::atomic<Distance>::is_always_lock_free);
 
 using SOLVER = uint64_t (*)(const std::vector<Point3D>&);
 

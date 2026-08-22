@@ -72,6 +72,8 @@ Summary
    14.05 ± 1.37 times faster than ./build/main kruskal_seq < data.in
 ```
 
+We see that the fastest implementation is to use parallel Boruvkas, avoiding any explicit instantiation of the edgelist.
+
 ### Sequential Kruskals
 
 Here, we create and sort an explicit edgelist.
@@ -114,40 +116,25 @@ This is no longer work efficient, as it costs $ O(n^2 \log n) $ work, rather tha
 
 # Notes
 
-## Bit Packing
+## Edge Representation
 
-Clang can help us output the struct layout of distance.
+We require 10 bits to store each endpoint of an edge, and this thus gives us 44 bits to store the squared distance.
+By storing this distance in the most significant bit, then a simple comparison allows us to sort.
+In particular, this pattern is very nice and can allow for SIMD.
 
-```cpp
-#include <cstdint>
-#include <cstddef>
-#include <utility>
+## Reduce By Index
 
-struct Distance {
-  uint64_t i : 10;  // n=1000
-  uint64_t j : 10;  // n=1000
-  uint64_t dist : 44;
+Within `parlay::internal::collect_reduce`, there are two paths, based on whether there are few or many buckets.
+If there are few buckets, counting sort is used.
+If there are many buckets, radix sort is used.
 
-  Distance(size_t i, size_t j, uint64_t dist) : dist(dist), i(i), j(j) {}
-  auto operator<=>(const Distance& other) const { return dist <=> other.dist; };
-};
+The relevance here is that the radix sort is not streaming based, requiring multiple passes through the data.
+Knowing this, on delayed sequences, avoid using this method when there are many buckets.
 
-int main() { Distance d(1, 2, 3); }
-```
+## Concurrent Union Find
 
-so that with the `-fdump-record-layouts` flag, we see
-
-```console
-*** Dumping AST Record Layout
-         0 | struct Distance
-     0:0-9 |   uint64_t i
-    1:2-11 |   uint64_t j
-    2:4-47 |   uint64_t dist
-           | [sizeof=8, dsize=8, align=8,
-           |  nvsize=8, nvalign=8]
-```
-
-That is, the least significant 10 bits are for `i`, the next 10 least significant are `j`, and then we have 44 more bits for `dist`.
+This was code that I wrote for the [icebug](https://github.com/Ladybug-Memory/icebug/) library, a fork of NetworKit.
+Simple is faster, is the saying, and it does seem to hold!
 
 # Resources
 
