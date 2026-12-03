@@ -12,15 +12,9 @@ def main():
     with open("input.in") as f:
         lines = f.readlines()
 
-    trees = {
-        (i, j) for i, line in enumerate(lines) for j, c in enumerate(line) if c == "#"
-    }
-
-    squares = sum(
-        1
-        for (x1, y1), (x3, y3) in combinations(trees, 2)
-        if issquare(x1, y1, x3, y3, trees)
-    )
+    trees = {(i, j) for i, line in enumerate(lines) for j, c in enumerate(line) if c == "#"}
+    squares = sum(1 for (x1, y1), (x3, y3) in combinations(trees, 2)
+                  if issquare(x1, y1, x3, y3, trees))
     print(squares // 2)
 
 
