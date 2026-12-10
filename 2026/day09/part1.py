@@ -1,47 +1,9 @@
 import itertools as it
+import z3
 
 
 def bound(r, c, R, C):
     return 0 <= r < R and 0 <= c < C
-
-
-def deduce1(grid, R, C, r, c):
-    directions = [(-1, 0), (0, 1), (1, 0), (0, -1)]
-    pairs = [((-1, 0), (1, 0)), ((0, -1), (0, 1)), ((1, 0), (0, 1)), ((1, 0), (0, -1)), ((-1, 0), (0, 1)), ((-1, 0), (0, -1))]
-    traces = ["|", "-", "F", "7", "L", "J"]
-
-    for trace, pair in zip(traces, pairs):
-        if all(bound(r + di, c + dj, R, C) and grid[r + di][c + dj] != "#" for (di, dj) in pair) and \
-            all((di, dj) in pair or not bound(r + di, c + dj, R, C) or grid[r + di][c + dj] == "#" for (di, dj) in directions):
-            grid[r][c] = trace
-
-
-def deduce2(grid, R, C, r, c):
-    valid = {(-1, 0): "F7", (0, 1): "7J", (1, 0): "LJ", (0, -1): "FL"}
-
-    nbrs = [grid[r + di][c + dj] for di, dj in valid if bound(r + di, c + dj, R, C)]
-    unknowns = [i for i, c in enumerate(nbrs) if c == "."]
-
-    valid_sols = 0
-    for guess in it.product("|-FJL7", repeat=len(unknowns)):
-        # TODO: fixme, this has to be grid
-        guess_nbrs = nbrs.copy()
-        for i, g in zip(unknowns, guess):
-            guess_nbrs[i] = g
-
-        if all(bound(r + di, c + dj, R, C) and grid[r + di][c + dj] in v for (di, dj), v in valid.items()):
-            valid_sols += 1
-
-    print(valid_sols)
-    if valid_sols != 1:
-        return
-
-    pairs = [((-1, 0), (1, 0)), ((0, -1), (0, 1)), ((1, 0), (0, 1)), ((1, 0), (0, -1)), ((-1, 0), (0, 1)), ((-1, 0), (0, -1))]
-    traces = ["|", "-", "F", "7", "L", "J"]
-
-    for trace, pair in zip(traces, pairs):
-        if all(bound(r + di, c + dj, R, C) and grid[r + di][c + dj] in (valid[(di, dj)] + ".") for (di, dj) in pair):
-            grid[r][c] = trace
 
 
 def main():
@@ -49,17 +11,52 @@ def main():
         grid = [list(line.strip()) for line in f.readlines()]
 
     R, C = len(grid), len(grid[0])
-    for r, c in it.product(range(R), range(C)):
-        if grid[r][c] == ".":
-            deduce1(grid, R, C, r, c)
 
-    # for _ in range(3):
-    #     for r, c in it.product(range(4), range(C)):
-    #         if grid[r][c] == ".":
-    #             deduce2(grid, R, C, r, c)
-    deduce2(grid, R, C, 0, 1)
+    chars = "|-F7LJ#"
+    Cells, CellVars = z3.EnumSort("Cells", chars)
+    CellVars = {c: v for c, v in zip(chars, CellVars)}
+
+    Variables = {}
+    for i, j in it.product(range(R), range(C)):
+        Variables[(i, j)] = z3.Const(str((i, j)), Cells)
+    solver = z3.Solver()
+
+    # constraint 1: for each non-broken trace
+    for i, j in it.product(range(R), range(C)):
+        if grid[i][j] != ".":
+            solver.add(Variables[(i, j)] == CellVars[grid[i][j]])
+        if grid[i][j] != "#":
+            solver.add(Variables[(i, j)] != CellVars["#"])
+
+    directions = {
+        "|": (((-1, 0), "F|7"), ((1, 0), "|JL")),
+        "-": (((0, -1), "-LF"), ((0, 1), "-J7")),
+        "F": (((1, 0), "|LJ"), ((0, 1), "-7J")),
+        "7": (((0, -1), "-LF"), ((1, 0), "|LJ")),
+        "L": (((-1, 0), "|7F"), ((0, 1), "-7J")),
+        "J": (((-1, 0), "|7F"), ((0, -1), "-FL")),
+    }
+
+    for i, j in it.product(range(R), range(C)):
+        for c, pos in directions.items():
+            if not all(bound(i + di, j + dj, R, C) for ((di, dj), _) in pos):
+                solver.add(Variables[(i, j)] != CellVars[c])
+            else:
+                for (di, dj), valid in pos:
+                    v = z3.Or(*[Variables[(i + di, j + dj)] == CellVars[v] for v in valid])
+                    solver.add(z3.Implies(Variables[(i, j)] == CellVars[c], v))
+
+    _, consequences = solver.consequences([], list(Variables.values()))
+    for x in consequences:
+        a, b = str(x.children()[1]).split(" == ")
+        i, j = eval(a)
+        grid[i][j] = b
 
     print(*["".join(line) for line in grid], sep="\n")
+
+    costs = {"|": 2, "-": 3, "F": 5, "7": 7, "L": 11, "J": 13}
+    time = sum(costs[grid[i][j]] * (1 + i + 1000 * j) for i in range(R) for j in range(C) if grid[i][j] in costs)
+    print(time)
 
 
 if __name__ == "__main__":
