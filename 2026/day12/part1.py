@@ -1,78 +1,78 @@
-import itertools as it
-import functools as ft
+import heapq
+from collections import defaultdict
+from dataclasses import dataclass, field, astuple
 
 
-def num_escapes(grid, N):
-    starts = [
-        (next(i for i in range(N) if grid[i][0] == "."), 0),
-        (N - 1, next(j for j in range(N) if grid[N - 1][j] == ".")),
-        (N - 1, next(j for j in range(N) if grid[N - 1][j] == ".")),
-        (0, next(j for j in range(N) if grid[0][j] == ".")),
-    ]
+@dataclass(order=True)
+class Item:
+    dist: int
+    pos: complex = field(compare=False)
 
-    counts = []
-    for (i, j) in starts:
-        stack = [(i, j)]
-        visited = set()
-        exits = set()
 
-        while stack:
-            (i, j) = stack.pop()
-            visited.add((i, j))
+def inbounds(pos, N):
+    return pos.real.is_integer() and pos.imag.is_integer() and 0 <= pos.real < N and 0 <= pos.imag < N
 
-            for (di, dj) in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
-                i1, j1 = i + di, j + dj
-                if 0 <= i1 < N and 0 <= j1 < N:
-                    if grid[i1][j1] == "." and (i1, j1) not in visited:
-                        stack.append((i1, j1))
-                else:
-                    exits.add((i, j))
-        counts.append((len(exits) - 1) > 0)
-    return counts
+
+def calculate_costs(costs, rooms):
+    N = len(next(iter(rooms.values())))  # each room is a N x N
+    boundary = {
+        p: side
+        for i in range(N)
+        for p, side in [(i - 0.5j, 0.5j), (i + (N - 0.5) * 1j, -0.5j), (-0.5 + i * 1j, 0.5), (N - 0.5 + i * 1j, -0.5)]
+    }
+
+    newcosts = defaultdict(dict)
+    for room_id, room in rooms.items():
+        for side in [0.5, 0.5j, -0.5, -0.5j]:
+            visited = set()
+            pq = [Item(0, pos) for pos in boundary if inbounds(pos + side, N)]  # dist, tiebreak, position
+            heapq.heapify(pq)
+
+            while pq:
+                dist, pos = astuple(heapq.heappop(pq))
+                if pos in visited: continue
+                visited.add(pos)
+
+                if pos in boundary:
+                    delta = side - boundary[pos]
+                    if delta in newcosts[room_id, side]:
+                        newcosts[room_id, side][delta] = min(dist, newcosts[room_id, side][delta])
+                    else:
+                        newcosts[room_id, side][delta] = dist
+
+                for side2 in [0.5, 0.5j, -0.5, -0.5j]:
+                    if not inbounds(pos + side2, N): continue
+                    for delta, cost in costs[room[int((pos + side2).real)][int((pos + side2).imag)], side2].items():
+                        if cost == -1: continue
+                        heapq.heappush(pq, Item(dist + cost, pos + delta))
+
+    return newcosts
 
 
 def main():
-    with open("input.in") as f:
+    with open("sample.in") as f:
         lines = [line.split("\n\n") for line in f.read().strip().split("\n\n\n")]
     recursive = {key[6]: r1.split("\n") for (key, r1, _) in lines}
     mundane = {key[6]: r2.split("\n") for (key, _, r2) in lines}
 
-    N = len(recursive["T"][0])  # each room is a N x N
+    # (room, side) -> {change position -> cost}
+    costs = {
+        (room, side): {
+            delta: 1 if room == '.' else -1
+            for delta in (0.5 + 0.5j, 0.5 - 0.5j, -0.5 + 0.5j, -0.5 - 0.5j, 1, -1, 1j, -1j) if abs(delta - side) == 0.5
+        }
+        for room in ('#', '.')
+        for side in (0.5j, -0.5j, 0.5, -0.5)
+    }
 
-    ## for each mundane, see how many entrances/exits it can go to
-    escapes = {room: num_escapes(grid, N) for room, grid in mundane.items()}
+    ## base case: calculate costs for each room
+    costs = calculate_costs(costs, mundane)
 
-    # for room in mundane:
-    #     print(room, escapes[room])
+    ## calculate it for each level
+    for _ in range(9):
+        costs = calculate_costs(costs, recursive)
 
-    ## just to straightforward memo-ization?
-    ## each state: [(i1, j1), (i2, j2), .., (ih, jh)] up to the height
-    ##      walk in terms of the top-most layer
-    ##      start from the bottom-layer? but then we need to still encode all starts
-    ##      maybe, there is a numeric pattern that we can extrapolate
-
-    ## question: how many ways are there to enter the expanded grid
-    ## i.e. consider the set of mundane rooms after expanding just the left; what is in this set
-    for room in recursive:
-        start = {line[0] for line in recursive[room]}
-        for _ in range(0):
-            add = set()
-            for s in start:
-                add.update(line[0] for line in recursive[s])
-            start.update(add)
-        print(room, sum(num_escapes(mundane[r], N)[0] for r in start))
-    ## or more precisely, calculate it recursively
-
-    @ft.cache
-    def count_left(room, level):
-        if level == 0:
-            return escapes[room][0]  # only the ones with > 0 ways to go
-        return sum(count_left(line[0], level - 1) for line in recursive[room])
-
-    print(count_left("T", 8).bit_length())
-
-    ## and then, maybe if we go 2 steps, many of them die
-    ## but this seems suspect; 2^30 is already quite a large number (but feasible)
+    print(costs[("T", 0.5j)][1j] - 1)
 
 
 if __name__ == "__main__":
