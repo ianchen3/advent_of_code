@@ -1,79 +1,100 @@
-def solve_equation(after, a, op, b) -> int:
-    before = None
-    if a == "acc" and op == "+":
-        # after = before + b
-        before = after - int(b)
-    if a == "acc" and op == "-":
-        # after = before - b
-        before = after + int(b)
-    if b == "acc" and op == "+":
-        # after = a + before
-        before = after - int(a)
-    if b == "acc" and op == "-":
-        # after = a - before
-        before = int(a) - after
-
-    # print(f"{after} = {a if a != "acc" else before} {op} {b if b != "acc" else before}")
-    assert before is not None
-    return before
+from dataclasses import dataclass
 
 
-def solve(program, pc, acc) -> set[int]:
-    """ Return the set of all inputs that can lead to acc *after* program[pc]. """
-    tokens = program[pc].split()
+@dataclass
+class Instruction:
+    weight: int
+    bias: int
+    lower: int | None
+    upper: int | None
 
-    ## case 0: there is no if
-    if "if" not in program[pc]:
-        new_acc = solve_equation(acc, *tokens[2:5])
-        if pc == 0:
-            return {new_acc}
+    @staticmethod
+    def parse(line: str) -> Instruction:
+        tokens = line.split(" ")
+        lower, upper = None, None
+        if len(tokens) == 9 and tokens[7] == "<":
+            upper = int(tokens[8])
+        if len(tokens) == 9 and tokens[7] == ">":
+            lower = int(tokens[8])
+
+        if tokens[2] == "acc":
+            weight = 1
+            bias = int(tokens[4]) * (-1 if tokens[3] == "-" else 1)
+        elif tokens[4] == "acc":
+            weight = -1 if tokens[3] == "-" else 1
+            bias = int(tokens[2])
         else:
-            return solve(program, pc - 1, new_acc)
+            assert False  # type checking
 
-    ## case 1: there is an if and '>'
-    cmp = int(tokens[-1])
-    valid = set()
+        return Instruction(weight, bias, lower, upper)
 
-    if tokens[-2] == ">":
-        ## take the 'False' branch
-        if acc <= cmp:
-            if pc == 0:
-                valid.add(acc)
-            else:
-                valid.update(solve(program, pc - 1, acc))
 
-        ## take the 'True' branch
-        new_acc = solve_equation(acc, *tokens[2:5])
-        if new_acc > cmp:
-            if pc == 0:
-                valid.add(new_acc)
-            else:
-                valid.update(solve(program, pc - 1, new_acc))
-    elif tokens[-2] == "<":
-        ## take the 'False' branch
-        if acc >= cmp:
-            if pc == 0:
-                valid.add(acc)
-            else:
-                valid.update(solve(program, pc - 1, acc))
+@dataclass
+class Interval:
+    lower: int  # closed
+    upper: int  # closed
 
-        ## take the 'True' branch
-        new_acc = solve_equation(acc, *tokens[2:5])
-        if new_acc < cmp:
-            if pc == 0:
-                valid.add(new_acc)
-            else:
-                valid.update(solve(program, pc - 1, new_acc))
+    def __add__(self, other: int) -> Interval:
+        return Interval(self.lower + other, self.upper + other)
 
-    return valid
+    def __mul__(self, other: int) -> Interval:
+        return Interval(self.lower * other, self.upper * other) if other > 0 else Interval(self.upper * other, self.lower * other)
+
+    def clamp(self, lower: int | None, upper: int | None) -> Interval | None:
+        newlower = max(self.lower, lower + 1) if lower is not None else self.lower
+        newupper = min(self.upper, upper - 1) if upper is not None else self.upper
+        return None if newupper < newlower else Interval(newlower, newupper)
+
+    def revclamp(self, lower: int | None, upper: int | None) -> Interval | None:
+        newlower = max(self.lower, upper) if upper is not None else self.lower
+        newupper = min(self.upper, lower) if lower is not None else self.upper
+        return None if newupper < newlower else Interval(newlower, newupper)
+
+    def solve(self, inst: Instruction) -> list[Interval]:
+        if inst.lower is None and inst.upper is None:
+            return [(self + -inst.bias) * inst.weight]
+
+        interval_then = ((self + -inst.bias) * inst.weight).clamp(inst.lower, inst.upper)
+        interval_else = self.revclamp(inst.lower, inst.upper)
+        return [x for x in (interval_then, interval_else) if x is not None]
+
+
+@dataclass
+class Intervals:
+    intervals: list[Interval]
+
+    def solve(self, inst: Instruction):
+        ## transform possible solutions
+        intervals = [x for interval in self.intervals for x in interval.solve(inst)]
+
+        ## compact for runtime
+        events = [event for interval in intervals for event in [(interval.upper, 1), (interval.lower - 1, -1)]]
+        events.sort(reverse=True)
+
+        newintervals = []
+        weight, curupper = 0, None
+        for (tick, diff) in events:
+            weight += diff
+            if weight == 0:
+                assert curupper is not None
+                newintervals.append(Interval(tick + 1, curupper))
+                curupper = None
+            elif curupper is None:
+                curupper = tick
+
+        self.intervals = newintervals
 
 
 def main():
     with open("input.in") as f:
         program = [line.strip() for line in f.readlines()]
 
-    program = program[-80:]
-    print(len(solve(program, len(program) - 1, 2026)))
+    instructions = [Instruction.parse(line) for line in program]
+    solutions = Intervals([Interval(2026, 2026)])
+    for inst in reversed(instructions):
+        solutions.solve(inst)
+
+    print(sum(x.upper - x.lower + 1 for x in solutions.intervals))
 
 
 if __name__ == "__main__":
